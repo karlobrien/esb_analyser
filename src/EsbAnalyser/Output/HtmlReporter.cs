@@ -12,7 +12,8 @@ static class HtmlReporter
         IReadOnlyList<DailyUsageWithCost>? costs,
         IReadOnlyList<AnomalyDay> anomalies,
         double anomalyThreshold,
-        string inputPath)
+        string inputPath,
+        ReconciliationResult? reconciliation = null)
     {
         var costByDate   = costs?.ToDictionary(c => c.Usage.Date, c => c)
                            ?? new Dictionary<DateOnly, DailyUsageWithCost>();
@@ -55,6 +56,18 @@ static class HtmlReporter
             })
             .ToList();
 
+        object? reconciliationData = reconciliation is not null ? new
+        {
+            periodStart         = reconciliation.PeriodStart.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
+            periodEnd           = reconciliation.PeriodEnd.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
+            billedKwh           = reconciliation.BilledKwh,
+            billedAmountEur     = reconciliation.BilledAmountEur,
+            calculatedKwh       = reconciliation.CalculatedKwh,
+            calculatedAmountEur = reconciliation.CalculatedAmountEur,
+            kwhDiffPct          = reconciliation.KwhDiffPct,
+            amountDiffPct       = reconciliation.AmountDiffPct
+        } : null;
+
         var json = JsonSerializer.Serialize(new
         {
             summary = new
@@ -78,6 +91,7 @@ static class HtmlReporter
                 anomalyCount       = summary.AnomalyCount,
                 anomalyThreshold
             },
+            reconciliation = reconciliationData,
             daily    = dailyData,
             monthly  = monthlyTrend,
             weekly   = weeklyData,
@@ -149,6 +163,8 @@ footer{margin-top:2em;color:#475569;font-size:0.75em;border-top:1px solid #1e293
 <h2>Daily Cost</h2>
 <div class="chart-wrap"><canvas id="costChart"></canvas></div>
 </div>
+
+<div id="reconciliationSection"></div>
 
 <h2>Anomalies</h2>
 <div id="anomaliesSection"></div>
@@ -311,7 +327,31 @@ if (hasCost) {
   document.getElementById('costSection').style.display = 'none';
 }
 
-// ── Anomalies table ──────────────────────────────────────────────────────────
+// ── Bill reconciliation ───────────────────────────────────────────────────────
+const reconSec = document.getElementById('reconciliationSection');
+if (d.reconciliation) {
+  const r = d.reconciliation;
+  const fmtDiff = function(pct) {
+    const s = Number(pct).toFixed(1);
+    return Number(pct) >= 0 ? '+' + s + '%' : s + '%';
+  };
+  reconSec.innerHTML = '<h2>Bill Reconciliation (' + r.periodStart + ' \u2192 ' + r.periodEnd + ')</h2>'
+    + '<div class="stats-grid">'
+    + '<div class="stat-box"><div class="stat-label">Billed kWh</div><div class="stat-value">'
+    +   Number(r.billedKwh).toLocaleString('en-IE',{maximumFractionDigits:0})
+    +   '<span class="stat-unit">kWh</span></div></div>'
+    + '<div class="stat-box"><div class="stat-label">Calculated kWh</div><div class="stat-value">'
+    +   Number(r.calculatedKwh).toLocaleString('en-IE',{maximumFractionDigits:0})
+    +   '<span class="stat-unit">kWh &nbsp;' + fmtDiff(r.kwhDiffPct) + '</span></div></div>'
+    + '<div class="stat-box"><div class="stat-label">Billed Amount</div><div class="stat-value">'
+    +   '\u20ac' + Number(r.billedAmountEur).toFixed(2) + '</div></div>'
+    + '<div class="stat-box"><div class="stat-label">Calculated Amount</div><div class="stat-value">'
+    +   '\u20ac' + Number(r.calculatedAmountEur).toFixed(2)
+    +   '<span class="stat-unit">&nbsp;' + fmtDiff(r.amountDiffPct) + '</span></div></div>'
+    + '</div>';
+}
+
+// ── Anomalies table ───────────────────────────────────────────────────────────
 const anomSec = document.getElementById('anomaliesSection');
 if (d.anomalies.length === 0) {
   anomSec.innerHTML = '<p class="no-data">(none detected)</p>';

@@ -9,7 +9,8 @@ static class TextReporter
         UsageSummary s,
         IReadOnlyList<DailyUsage> usages,
         IReadOnlyList<AnomalyDay> anomalies,
-        double anomalyThreshold)
+        double anomalyThreshold,
+        ReconciliationResult? reconciliation = null)
     {
         if (s.TotalDays == 0)
         {
@@ -42,7 +43,18 @@ static class TextReporter
         else
         {
             Console.WriteLine();
-            Console.WriteLine("(No tariff config provided — cost calculation skipped. Use --tariff to add cost analysis.)");
+            Console.WriteLine("(No tariff config provided — cost calculation skipped. Use --tariff or --bill to add cost analysis.)");
+        }
+
+        if (reconciliation is not null)
+        {
+            var r = reconciliation;
+            Console.WriteLine();
+            Console.WriteLine($"=== Bill Reconciliation ({FormatDate(r.PeriodStart)} \u2192 {FormatDate(r.PeriodEnd)}) ===");
+            Console.WriteLine($"Billed kWh        : {r.BilledKwh:N0} kWh");
+            Console.WriteLine($"Calculated kWh    : {r.CalculatedKwh:N0} kWh  ({FormatDiff(r.KwhDiffPct)})");
+            Console.WriteLine($"Billed amount     : \u20ac{r.BilledAmountEur:N2}");
+            Console.WriteLine($"Calculated amount : \u20ac{r.CalculatedAmountEur:N2}  ({FormatDiff(r.AmountDiffPct)})");
         }
 
         Console.WriteLine();
@@ -81,4 +93,7 @@ static class TextReporter
 
     static string FormatDate(DateOnly d) =>
         d.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
+
+    static string FormatDiff(decimal pct) =>
+        pct >= 0 ? $"+{pct:F1}%" : $"{pct:F1}%";
 }

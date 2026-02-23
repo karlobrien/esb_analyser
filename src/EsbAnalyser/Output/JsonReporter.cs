@@ -9,8 +9,26 @@ static class JsonReporter
         UsageSummary summary,
         IReadOnlyList<DailyUsage> usages,
         IReadOnlyList<DailyUsageWithCost>? costs,
-        IReadOnlyList<AnomalyDay> anomalies)
+        IReadOnlyList<AnomalyDay> anomalies,
+        ReconciliationResult? reconciliation = null)
     {
+        if (reconciliation is not null)
+        {
+            var r = reconciliation;
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                type                 = "reconciliation",
+                periodStart          = r.PeriodStart.ToString("yyyy-MM-dd"),
+                periodEnd            = r.PeriodEnd.ToString("yyyy-MM-dd"),
+                billedKwh            = r.BilledKwh,
+                billedAmountEur      = r.BilledAmountEur,
+                calculatedKwh        = r.CalculatedKwh,
+                calculatedAmountEur  = r.CalculatedAmountEur,
+                kwhDiffPct           = r.KwhDiffPct,
+                amountDiffPct        = r.AmountDiffPct
+            }));
+        }
+
         Console.WriteLine(JsonSerializer.Serialize(new
         {
             type               = "summary",

@@ -1,4 +1,5 @@
 data/
+bills/
 bin/
 obj/
 *.user

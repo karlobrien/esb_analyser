@@ -2,21 +2,24 @@ using System.CommandLine;
 using System.Text.Json;
 using EsbAnalyser;
 using EsbAnalyser.Analysis;
+using EsbAnalyser.Bills;
 using EsbAnalyser.Models;
 using EsbAnalyser.Output;
 
 var inputOption     = new Option<FileInfo>("--input", "Path to ESB Networks CSV file") { IsRequired = true };
 var tariffOption    = new Option<FileInfo?>("--tariff", "Path to JSON tariff config file");
+var billOption      = new Option<FileInfo?>("--bill", "Path to Energia bill PDF (auto-supplies tariff rates and enables reconciliation)");
 var outputOption    = new Option<string>("--output", () => "text", "Output format: text, json, or html");
 var thresholdOption = new Option<double>("--anomaly-threshold", () => 2.0, "Standard deviations above rolling mean to flag as anomaly");
 
 var root = new RootCommand("ESB Analyser — electricity usage and cost analysis from ESB Networks smart meter data");
 root.AddOption(inputOption);
 root.AddOption(tariffOption);
+root.AddOption(billOption);
 root.AddOption(outputOption);
 root.AddOption(thresholdOption);
 
-root.SetHandler((input, tariffFile, output, anomalyThreshold) =>
+root.SetHandler((input, tariffFile, billFile, output, anomalyThreshold) =>
 {
     if (!input.Exists)
     {
@@ -24,6 +27,26 @@ root.SetHandler((input, tariffFile, output, anomalyThreshold) =>
         Environment.Exit(1);
     }
 
+    // ── Load bill (optional) ──────────────────────────────────────────────────
+    EsbAnalyser.Models.BillData? bill = null;
+    if (billFile is not null)
+    {
+        if (!billFile.Exists)
+        {
+            Console.Error.WriteLine($"Error: bill file not found: {billFile.FullName}");
+            Environment.Exit(1);
+        }
+
+        var (parsed, err) = BillParser.Parse(billFile.FullName);
+        if (err is not null)
+        {
+            Console.Error.WriteLine($"Error: {err}");
+            Environment.Exit(1);
+        }
+        bill = parsed;
+    }
+
+    // ── Load tariff (explicit file takes precedence over bill-derived rates) ──
     TariffConfig? tariff = null;
     if (tariffFile is not null)
     {
@@ -43,6 +66,15 @@ root.SetHandler((input, tariffFile, output, anomalyThreshold) =>
             Environment.Exit(1);
         }
     }
+    else if (bill is not null)
+    {
+        tariff = new TariffConfig(
+            UnitRateEurPerKwh:       bill.UnitRateEurPerKwh,
+            StandingChargeEurPerDay: bill.StandingChargeEurPerDay,
+            PsoLevyEurPerDay:        bill.PsoLevyEurPerDay,
+            VatRate:                 bill.VatRate,
+            ExportRateEurPerKwh:     bill.ExportRateEurPerKwh);
+    }
 
     var readings   = CsvParser.Parse(input.FullName);
     var usages     = UsageBuilder.Build(readings);
@@ -50,19 +82,23 @@ root.SetHandler((input, tariffFile, output, anomalyThreshold) =>
     var anomalies  = AnomalyDetector.Detect(usages, anomalyThreshold);
     var summary    = UsageSummaryBuilder.Build(usages, dailyCosts, anomalies);
 
+    var reconciliation = (bill is not null && dailyCosts is not null)
+        ? BillReconciler.Reconcile(bill, dailyCosts)
+        : null;
+
     switch (output)
     {
         case "html":
-            HtmlReporter.Write(summary, usages, dailyCosts, anomalies, anomalyThreshold, input.FullName);
+            HtmlReporter.Write(summary, usages, dailyCosts, anomalies, anomalyThreshold, input.FullName, reconciliation);
             break;
         case "json":
-            JsonReporter.Write(summary, usages, dailyCosts, anomalies);
+            JsonReporter.Write(summary, usages, dailyCosts, anomalies, reconciliation);
             break;
         default:
-            TextReporter.Write(summary, usages, anomalies, anomalyThreshold);
+            TextReporter.Write(summary, usages, anomalies, anomalyThreshold, reconciliation);
             break;
     }
 
-}, inputOption, tariffOption, outputOption, thresholdOption);
+}, inputOption, tariffOption, billOption, outputOption, thresholdOption);
 
 return await root.InvokeAsync(args);
