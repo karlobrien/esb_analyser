@@ -1,0 +1,84 @@
+using System.Globalization;
+using EsbAnalyser.Models;
+
+namespace EsbAnalyser.Output;
+
+static class TextReporter
+{
+    public static void Write(
+        UsageSummary s,
+        IReadOnlyList<DailyUsage> usages,
+        IReadOnlyList<AnomalyDay> anomalies,
+        double anomalyThreshold)
+    {
+        if (s.TotalDays == 0)
+        {
+            Console.Error.WriteLine("No valid usage records found in input file.");
+            return;
+        }
+
+        Console.WriteLine("=== ESB Electricity Usage Summary ===");
+        Console.WriteLine($"Period : {FormatDate(s.StartDate)} \u2192 {FormatDate(s.EndDate)} ({s.TotalDays} days)");
+        Console.WriteLine($"Import : {s.TotalImportKwh:N0} kWh  (avg {s.AvgImportKwhPerDay:F2} kWh/day, min {s.MinImportKwh:F1}, max {s.MaxImportKwh:F1}, stddev {s.StdDevImportKwh:F1})");
+
+        if (s.TotalExportKwh > 0 && s.ExportStartDate.HasValue)
+        {
+            var since = s.ExportStartDate.Value.ToString("MMM yyyy", CultureInfo.InvariantCulture);
+            Console.WriteLine($"Export : {s.TotalExportKwh:N0} kWh  (avg {s.AvgExportKwhPerDay:F2} kWh/day since {since})");
+        }
+        else
+        {
+            Console.WriteLine($"Export : {s.TotalExportKwh:N0} kWh");
+        }
+
+        if (s.TotalCost.HasValue)
+        {
+            Console.WriteLine();
+            Console.WriteLine("=== Cost ===");
+            Console.WriteLine($"Total cost    : \u20ac{s.TotalCost.Value:N2}");
+            Console.WriteLine($"Export credit : \u20ac{s.TotalExportCredit!.Value:N2}");
+            Console.WriteLine($"Net cost      : \u20ac{s.NetCost!.Value:N2}");
+        }
+        else
+        {
+            Console.WriteLine();
+            Console.WriteLine("(No tariff config provided — cost calculation skipped. Use --tariff to add cost analysis.)");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"=== Anomalies (Z > {anomalyThreshold:G}) ===");
+
+        if (anomalies.Count == 0)
+        {
+            Console.WriteLine("(none)");
+        }
+        else
+        {
+            foreach (var a in anomalies.OrderBy(a => a.Usage.Date))
+            {
+                Console.WriteLine(
+                    $"{FormatDate(a.Usage.Date)}  {a.Usage.ImportKwh:F1} kWh  Z={a.ZScore:F1}  (rolling avg {a.RollingMean:F1} kWh)");
+            }
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("=== Weekly Pattern ===");
+        WriteRow(s.WeeklyPattern.Select(w =>
+            ($"{w.Day.ToString()[..3]}  {w.AvgKwh:F1}", w.AvgKwh)));
+        Console.WriteLine("  kWh/day");
+
+        Console.WriteLine();
+        Console.WriteLine("=== Monthly Averages ===");
+        WriteRow(s.MonthlyAverages.Select(m =>
+            ($"{new DateTime(2000, m.Month, 1).ToString("MMM", CultureInfo.InvariantCulture)}  {m.AvgKwh:F1}", m.AvgKwh)));
+        Console.WriteLine("  kWh/day");
+    }
+
+    static void WriteRow(IEnumerable<(string Label, decimal _)> items)
+    {
+        Console.Write(string.Join("  ", items.Select(i => i.Label)));
+    }
+
+    static string FormatDate(DateOnly d) =>
+        d.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture);
+}

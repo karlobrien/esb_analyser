@@ -1,0 +1,66 @@
+using System.Text.Json;
+using EsbAnalyser.Models;
+
+namespace EsbAnalyser.Output;
+
+static class JsonReporter
+{
+    public static void Write(
+        UsageSummary summary,
+        IReadOnlyList<DailyUsage> usages,
+        IReadOnlyList<DailyUsageWithCost>? costs,
+        IReadOnlyList<AnomalyDay> anomalies)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            type               = "summary",
+            startDate          = summary.StartDate.ToString("yyyy-MM-dd"),
+            endDate            = summary.EndDate.ToString("yyyy-MM-dd"),
+            totalDays          = summary.TotalDays,
+            totalImportKwh     = summary.TotalImportKwh,
+            totalExportKwh     = summary.TotalExportKwh,
+            avgImportKwhPerDay = summary.AvgImportKwhPerDay,
+            minImportKwh       = summary.MinImportKwh,
+            maxImportKwh       = summary.MaxImportKwh,
+            stdDevImportKwh    = summary.StdDevImportKwh,
+            exportStartDate    = summary.ExportStartDate?.ToString("yyyy-MM-dd"),
+            avgExportKwhPerDay = summary.AvgExportKwhPerDay,
+            totalCost          = summary.TotalCost,
+            totalExportCredit  = summary.TotalExportCredit,
+            netCost            = summary.NetCost,
+            anomalyCount       = summary.AnomalyCount
+        }));
+
+        var costByDate   = costs?.ToDictionary(c => c.Usage.Date, c => c)
+                           ?? new Dictionary<DateOnly, DailyUsageWithCost>();
+        var anomalyDates = new HashSet<DateOnly>(anomalies.Select(a => a.Usage.Date));
+
+        foreach (var u in usages.OrderBy(u => u.Date))
+        {
+            costByDate.TryGetValue(u.Date, out var cost);
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                type         = "daily",
+                date         = u.Date.ToString("yyyy-MM-dd"),
+                importKwh    = u.ImportKwh,
+                exportKwh    = u.ExportKwh,
+                netKwh       = u.NetKwh,
+                totalCost    = cost?.TotalCost,
+                exportCredit = cost?.ExportCredit,
+                isAnomaly    = anomalyDates.Contains(u.Date)
+            }));
+        }
+
+        foreach (var a in anomalies.OrderBy(a => a.Usage.Date))
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                type        = "anomaly",
+                date        = a.Usage.Date.ToString("yyyy-MM-dd"),
+                importKwh   = a.Usage.ImportKwh,
+                zScore      = a.ZScore,
+                rollingMean = a.RollingMean
+            }));
+        }
+    }
+}
