@@ -120,6 +120,14 @@ dotnet run --project src/EsbAnalyser -- --input data/... --bill bills/... --outp
 dotnet run --project src/EsbAnalyser -- --input data/... --bill bills/... --output json | jq .
 ```
 
+## Git Workflow
+
+Always work on a branch — never commit directly to `main`. Use the `/git-naming-convention` skill to generate branch names and commit messages:
+
+```
+karl/<type>/<snake_case_description>   e.g. karl/feature/add_bill_pdf_parsing
+```
+
 ## Notes
 
 - `data/` and `bills/` are git-ignored — never commit personal meter data or bills
