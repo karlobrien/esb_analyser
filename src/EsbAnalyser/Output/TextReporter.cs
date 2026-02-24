@@ -10,7 +10,8 @@ static class TextReporter
         IReadOnlyList<DailyUsage> usages,
         IReadOnlyList<AnomalyDay> anomalies,
         double anomalyThreshold,
-        ReconciliationResult? reconciliation = null)
+        ReconciliationResult? reconciliation = null,
+        BillData? bill = null)
     {
         if (s.TotalDays == 0)
         {
@@ -55,6 +56,27 @@ static class TextReporter
             Console.WriteLine($"Calculated kWh    : {r.CalculatedKwh:N0} kWh  ({FormatDiff(r.KwhDiffPct)})");
             Console.WriteLine($"Billed amount     : \u20ac{r.BilledAmountEur:N2}");
             Console.WriteLine($"Calculated amount : \u20ac{r.CalculatedAmountEur:N2}  ({FormatDiff(r.AmountDiffPct)})");
+        }
+
+        if (bill is not null && (bill.NightKwh > 0 || bill.DayKwh > 0 || bill.PeakKwh > 0))
+        {
+            Console.WriteLine();
+            Console.WriteLine($"=== TOU Breakdown ({FormatDate(bill.PeriodStart)} \u2192 {FormatDate(bill.PeriodEnd)}) ===");
+
+            var nightCost = bill.NightKwh * bill.NightRateEurPerKwh * (1 + bill.VatRate);
+            var dayCost   = bill.DayKwh   * bill.DayRateEurPerKwh   * (1 + bill.VatRate);
+            var peakCost  = bill.PeakKwh  * bill.PeakRateEurPerKwh  * (1 + bill.VatRate);
+
+            Console.WriteLine($"Night : {bill.NightKwh,7:F1} kWh  @  \u20ac{bill.NightRateEurPerKwh:F4}/kWh  =  \u20ac{nightCost:N2}  (inc. VAT)");
+            Console.WriteLine($"Day   : {bill.DayKwh,7:F1} kWh  @  \u20ac{bill.DayRateEurPerKwh:F4}/kWh  =  \u20ac{dayCost:N2}  (inc. VAT)");
+            Console.WriteLine($"Peak  : {bill.PeakKwh,7:F1} kWh  @  \u20ac{bill.PeakRateEurPerKwh:F4}/kWh  =  \u20ac{peakCost:N2}  (inc. VAT)");
+
+            if (bill.NightKwh > 0 && bill.DayRateEurPerKwh > bill.NightRateEurPerKwh)
+            {
+                var saving = bill.NightKwh * (bill.DayRateEurPerKwh - bill.NightRateEurPerKwh) * (1 + bill.VatRate);
+                var diff   = bill.DayRateEurPerKwh - bill.NightRateEurPerKwh;
+                Console.WriteLine($"Night saving vs day rate : \u20ac{saving:N2}  ({bill.NightKwh:F1} kWh \u00d7 \u20ac{diff:F4} rate diff, inc. VAT)");
+            }
         }
 
         Console.WriteLine();

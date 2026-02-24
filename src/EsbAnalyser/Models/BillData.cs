@@ -9,4 +9,10 @@ record BillData(
     decimal  VatRate,
     decimal  ExportRateEurPerKwh,
     decimal  TotalKwh,
-    decimal  TotalAmountEur);
+    decimal  TotalAmountEur,
+    decimal  DayKwh,
+    decimal  NightKwh,
+    decimal  PeakKwh,
+    decimal  DayRateEurPerKwh,
+    decimal  NightRateEurPerKwh,
+    decimal  PeakRateEurPerKwh);

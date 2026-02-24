@@ -10,7 +10,8 @@ static class JsonReporter
         IReadOnlyList<DailyUsage> usages,
         IReadOnlyList<DailyUsageWithCost>? costs,
         IReadOnlyList<AnomalyDay> anomalies,
-        ReconciliationResult? reconciliation = null)
+        ReconciliationResult? reconciliation = null,
+        BillData? bill = null)
     {
         if (reconciliation is not null)
         {
@@ -26,6 +27,32 @@ static class JsonReporter
                 calculatedAmountEur  = r.CalculatedAmountEur,
                 kwhDiffPct           = r.KwhDiffPct,
                 amountDiffPct        = r.AmountDiffPct
+            }));
+        }
+
+        if (bill is not null && (bill.NightKwh > 0 || bill.DayKwh > 0 || bill.PeakKwh > 0))
+        {
+            var nightCost   = bill.NightKwh * bill.NightRateEurPerKwh * (1 + bill.VatRate);
+            var dayCost     = bill.DayKwh   * bill.DayRateEurPerKwh   * (1 + bill.VatRate);
+            var peakCost    = bill.PeakKwh  * bill.PeakRateEurPerKwh  * (1 + bill.VatRate);
+            var nightSaving = bill.DayRateEurPerKwh > bill.NightRateEurPerKwh
+                              ? bill.NightKwh * (bill.DayRateEurPerKwh - bill.NightRateEurPerKwh) * (1 + bill.VatRate)
+                              : 0m;
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                type                    = "tou",
+                periodStart             = bill.PeriodStart.ToString("yyyy-MM-dd"),
+                periodEnd               = bill.PeriodEnd.ToString("yyyy-MM-dd"),
+                nightKwh                = bill.NightKwh,
+                nightRateEurPerKwh      = bill.NightRateEurPerKwh,
+                nightCostEur            = Math.Round(nightCost,   2),
+                dayKwh                  = bill.DayKwh,
+                dayRateEurPerKwh        = bill.DayRateEurPerKwh,
+                dayCostEur              = Math.Round(dayCost,     2),
+                peakKwh                 = bill.PeakKwh,
+                peakRateEurPerKwh       = bill.PeakRateEurPerKwh,
+                peakCostEur             = Math.Round(peakCost,    2),
+                nightSavingVsDayRateEur = Math.Round(nightSaving, 2)
             }));
         }
 

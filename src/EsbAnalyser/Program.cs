@@ -89,13 +89,13 @@ root.SetHandler((input, tariffFile, billFile, output, anomalyThreshold) =>
     switch (output)
     {
         case "html":
-            HtmlReporter.Write(summary, usages, dailyCosts, anomalies, anomalyThreshold, input.FullName, reconciliation);
+            HtmlReporter.Write(summary, usages, dailyCosts, anomalies, anomalyThreshold, input.FullName, reconciliation, bill);
             break;
         case "json":
-            JsonReporter.Write(summary, usages, dailyCosts, anomalies, reconciliation);
+            JsonReporter.Write(summary, usages, dailyCosts, anomalies, reconciliation, bill);
             break;
         default:
-            TextReporter.Write(summary, usages, anomalies, anomalyThreshold, reconciliation);
+            TextReporter.Write(summary, usages, anomalies, anomalyThreshold, reconciliation, bill);
             break;
     }
 
