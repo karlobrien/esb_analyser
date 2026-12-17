@@ -13,7 +13,8 @@ static class HtmlReporter
         IReadOnlyList<AnomalyDay> anomalies,
         double anomalyThreshold,
         string inputPath,
-        ReconciliationResult? reconciliation = null)
+        ReconciliationResult? reconciliation = null,
+        BillData? bill = null)
     {
         var costByDate   = costs?.ToDictionary(c => c.Usage.Date, c => c)
                            ?? new Dictionary<DateOnly, DailyUsageWithCost>();
@@ -56,6 +57,24 @@ static class HtmlReporter
             })
             .ToList();
 
+        object? touData = (bill is not null && (bill.NightKwh > 0 || bill.DayKwh > 0 || bill.PeakKwh > 0)) ? new
+        {
+            periodStart             = bill.PeriodStart.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
+            periodEnd               = bill.PeriodEnd.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
+            nightKwh                = bill.NightKwh,
+            nightRate               = bill.NightRateEurPerKwh,
+            nightCost               = Math.Round(bill.NightKwh * bill.NightRateEurPerKwh * (1 + bill.VatRate), 2),
+            dayKwh                  = bill.DayKwh,
+            dayRate                 = bill.DayRateEurPerKwh,
+            dayCost                 = Math.Round(bill.DayKwh   * bill.DayRateEurPerKwh   * (1 + bill.VatRate), 2),
+            peakKwh                 = bill.PeakKwh,
+            peakRate                = bill.PeakRateEurPerKwh,
+            peakCost                = Math.Round(bill.PeakKwh  * bill.PeakRateEurPerKwh  * (1 + bill.VatRate), 2),
+            nightSavingVsDayRate    = bill.DayRateEurPerKwh > bill.NightRateEurPerKwh
+                                      ? Math.Round(bill.NightKwh * (bill.DayRateEurPerKwh - bill.NightRateEurPerKwh) * (1 + bill.VatRate), 2)
+                                      : 0m
+        } : null;
+
         object? reconciliationData = reconciliation is not null ? new
         {
             periodStart         = reconciliation.PeriodStart.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture),
@@ -91,6 +110,7 @@ static class HtmlReporter
                 anomalyCount       = summary.AnomalyCount,
                 anomalyThreshold
             },
+            tou            = touData,
             reconciliation = reconciliationData,
             daily    = dailyData,
             monthly  = monthlyTrend,
@@ -165,6 +185,8 @@ footer{margin-top:2em;color:#475569;font-size:0.75em;border-top:1px solid #1e293
 </div>
 
 <div id="reconciliationSection"></div>
+
+<div id="touSection"></div>
 
 <h2>Anomalies</h2>
 <div id="anomaliesSection"></div>
@@ -348,6 +370,27 @@ if (d.reconciliation) {
     + '<div class="stat-box"><div class="stat-label">Calculated Amount</div><div class="stat-value">'
     +   '\u20ac' + Number(r.calculatedAmountEur).toFixed(2)
     +   '<span class="stat-unit">&nbsp;' + fmtDiff(r.amountDiffPct) + '</span></div></div>'
+    + '</div>';
+}
+
+// ── TOU breakdown ────────────────────────────────────────────────────────────
+const touSec = document.getElementById('touSection');
+if (d.tou) {
+  const t = d.tou;
+  const fmt = function(v) { return '\u20ac' + Number(v).toFixed(2); };
+  touSec.innerHTML = '<h2>TOU Breakdown (' + t.periodStart + ' \u2192 ' + t.periodEnd + ')</h2>'
+    + '<div class="stats-grid">'
+    + '<div class="stat-box"><div class="stat-label">Night</div>'
+    +   '<div class="stat-value">' + Number(t.nightKwh).toFixed(1) + '<span class="stat-unit"> kWh</span></div>'
+    +   '<div class="stat-label">\u20ac' + Number(t.nightRate).toFixed(4) + '/kWh &nbsp;&mdash;&nbsp; ' + fmt(t.nightCost) + ' inc. VAT</div></div>'
+    + '<div class="stat-box"><div class="stat-label">Day</div>'
+    +   '<div class="stat-value">' + Number(t.dayKwh).toFixed(1) + '<span class="stat-unit"> kWh</span></div>'
+    +   '<div class="stat-label">\u20ac' + Number(t.dayRate).toFixed(4) + '/kWh &nbsp;&mdash;&nbsp; ' + fmt(t.dayCost) + ' inc. VAT</div></div>'
+    + '<div class="stat-box"><div class="stat-label">Peak</div>'
+    +   '<div class="stat-value">' + Number(t.peakKwh).toFixed(1) + '<span class="stat-unit"> kWh</span></div>'
+    +   '<div class="stat-label">\u20ac' + Number(t.peakRate).toFixed(4) + '/kWh &nbsp;&mdash;&nbsp; ' + fmt(t.peakCost) + ' inc. VAT</div></div>'
+    + '<div class="stat-box highlight"><div class="stat-label">Night Saving vs Day Rate</div>'
+    +   '<div class="stat-value">' + fmt(t.nightSavingVsDayRate) + '<span class="stat-unit"> inc. VAT</span></div></div>'
     + '</div>';
 }
 

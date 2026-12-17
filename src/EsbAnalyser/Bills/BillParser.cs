@@ -57,7 +57,21 @@ static partial class BillParser
             DumpRawText(text);
             return (null, "Could not find any unit rate entries in bill. Check stderr for raw text.");
         }
-        var totalKwh = touMatches.Sum(m => decimal.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+        var dayKwh   = 0m; var nightKwh   = 0m; var peakKwh   = 0m;
+        var dayRate  = 0m; var nightRate  = 0m; var peakRate  = 0m;
+        foreach (Match m in touMatches)
+        {
+            var band = m.Groups[1].Value;
+            var kwh  = decimal.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            var rate = decimal.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            switch (band)
+            {
+                case "Day":   dayKwh   = kwh; dayRate   = rate; break;
+                case "Night": nightKwh = kwh; nightRate = rate; break;
+                case "Peak":  peakKwh  = kwh; peakRate  = rate; break;
+            }
+        }
+        var totalKwh = dayKwh + nightKwh + peakKwh;
 
         // ── PSO levy ──────────────────────────────────────────────────────────
         // e.g. "PublicServiceObligationLevy-2monthsat€2.01€4.02"
@@ -120,7 +134,13 @@ static partial class BillParser
             VatRate:                 vatRate,
             ExportRateEurPerKwh:     exportRateEurPerKwh,
             TotalKwh:                Math.Round(totalKwh, 3),
-            TotalAmountEur:          totalAmountEur), null);
+            TotalAmountEur:          totalAmountEur,
+            DayKwh:                  Math.Round(dayKwh,   3),
+            NightKwh:                Math.Round(nightKwh, 3),
+            PeakKwh:                 Math.Round(peakKwh,  3),
+            DayRateEurPerKwh:        dayRate,
+            NightRateEurPerKwh:      nightRate,
+            PeakRateEurPerKwh:       peakRate), null);
     }
 
     static void DumpRawText(string text)
@@ -137,8 +157,8 @@ static partial class BillParser
     [GeneratedRegex(@"StandingCharge\d+daysat€([\d.]+)perday€([\d.]+)")]
     private static partial Regex StandingChargeRegex();
 
-    // TOU bands — capture the unit count (units per band, not the rate or subtotal)
-    [GeneratedRegex(@"(?:Day|Night|Peak)([\d.]+)Unitsat€[\d.]+perUnit€[\d.]+")]
+    // TOU bands — capture band name, unit count, and rate per unit
+    [GeneratedRegex(@"(Day|Night|Peak)([\d.]+)Unitsat€([\d.]+)perUnit€[\d.]+")]
     private static partial Regex TouBandRegex();
 
     // PSO levy: second € amount is the period total
